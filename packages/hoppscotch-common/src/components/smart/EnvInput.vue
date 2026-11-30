@@ -103,6 +103,7 @@ import { syntaxTree } from "@codemirror/language"
 import { uniqueID } from "~/helpers/utils/uniqueID"
 import { getEffectiveVariablesForRequest } from "~/helpers/utils/environments"
 import { maskSecretValue } from "~/helpers/utils/secretMask"
+import { isAppleDevice } from "~/helpers/platformutils"
 
 const t = useI18n()
 
@@ -275,9 +276,14 @@ const handleKeystroke = (ev: KeyboardEvent) => {
       })
     }
 
+    // Ctrl/Cmd+Enter is owned by the global `request.send-cancel` keybinding,
+    // which already ran in the capture phase. Emitting `enter` here as well
+    // would fire a second send for the same keystroke.
+    const isSendCancelShortcut = isAppleDevice() ? ev.metaKey : ev.ctrlKey
+
     if (showSuggestionPopover.value) {
       showSuggestionPopover.value = false
-    } else {
+    } else if (!isSendCancelShortcut) {
       emit("enter", ev)
     }
   } else {

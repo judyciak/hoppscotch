@@ -63,7 +63,7 @@
           :auto-complete-env="true"
           :inspection-results="tabResults"
           @paste="onPasteUrl($event)"
-          @enter="newSendRequest"
+          @enter="onUrlEnter"
         />
       </div>
     </div>
@@ -337,12 +337,25 @@ const tabs = useService(WorkspaceTabsService)
 
 const workspaceService = useService(WorkspaceService)
 
+// Incremented on every send so that stream updates from an older, superseded
+// request can't overwrite the response of the latest one.
+let currentRequestRunID = 0
+
+// Plain Enter in the URL field only sends; it never starts a second request
+// while one is already in flight.
+const onUrlEnter = () => {
+  if (isTabResponseLoading.value) return
+  newSendRequest()
+}
+
 const newSendRequest = async () => {
   if (newEndpoint.value === "" || /^\s+$/.test(newEndpoint.value)) {
     toast.error(`${t("empty.endpoint")}`)
     return
   }
   ensureMethodInEndpoint()
+
+  const runID = ++currentRequestRunID
 
   tab.value.document.response = {
     type: "loading",
@@ -365,12 +378,19 @@ const newSendRequest = async () => {
   const [cancel, streamPromise] = runRESTRequest$(tab)
   const streamResult = await streamPromise
 
+  // A newer request was started while this one was preparing; drop it.
+  if (runID !== currentRequestRunID) {
+    cancel()
+    return
+  }
+
   tab.value.document.cancelFunction = cancel
 
   if (E.isRight(streamResult)) {
     subscribeToStream(
       streamResult.right,
       (responseState) => {
+        if (runID !== currentRequestRunID) return
         if (loading.value) {
           updateRESTResponse(responseState)
 
@@ -396,6 +416,7 @@ const newSendRequest = async () => {
       },
       (error: unknown) => {
         console.error("Stream error:", error)
+        if (runID !== currentRequestRunID) return
 
         // Set empty testResults to clear loading state
         if (tab.value.document.testResults === null) {
@@ -489,6 +510,8 @@ onUnmounted(() => {
 })
 
 const cancelRequest = () => {
+  // Invalidate any in-flight run so late stream updates are ignored
+  currentRequestRunID++
   tab.value.document.cancelFunction?.()
   updateRESTResponse(null)
 
