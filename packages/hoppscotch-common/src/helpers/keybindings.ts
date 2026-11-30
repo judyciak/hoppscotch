@@ -288,7 +288,20 @@ function handleKeyDown(ev: KeyboardEvent) {
     return
 
   ev.preventDefault()
+  handledKeyboardEvents.add(ev)
   invokeAction(boundAction, undefined, "keypress")
+}
+
+/**
+ * Keydown events that the global keybinding listener has already turned into
+ * an action. Components with their own key handlers (which run after the
+ * capture-phase global listener) can check this to avoid acting on the same
+ * keystroke twice.
+ */
+const handledKeyboardEvents = new WeakSet<KeyboardEvent>()
+
+export function isKeyboardEventHandledByKeybinding(ev: KeyboardEvent) {
+  return handledKeyboardEvents.has(ev)
 }
 
 function handleTauriShortcut(shortcut: string) {
